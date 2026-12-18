@@ -13,6 +13,7 @@
 --woodbg:light-dark(#e3f3ea,#163325);--firebg:light-dark(#fbe5e1,#3a1a16);--earthbg:light-dark(#f8efd6,#33290f);--metalbg:light-dark(#eceef1,#262b33);--waterbg:light-dark(#e2e7f3,#17213a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:64px}
 h1,h2,h3{line-height:1.15;margin:0}h2{font-size:22px;margin:28px 0 12px}h3{font-size:17px;margin:18px 0 8px}
 button,select,input{font:inherit;font-size:16px;color:inherit}
@@ -262,8 +263,6 @@ const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const elCls=e=>'e'+e;
 const WEB_HOST=location.protocol==='file:'||/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
-const ART='https://claude.ai/artifact/YbDu5A4khHpwwXRhMMGfy3';
-const claudeLink=what=>`<div class="card"><p><b>${esc(what)}는 claude.ai에서 볼 수 있어요.</b> 이 주소에서는 사주 계산과 표만 제공해요.</p><p class="muted">claude.ai 계정으로 로그인해서 열어야 하고, 그쪽에서는 프로필을 한 번 다시 입력해야 해요.</p><a class="btn" href="${ART}" target="_blank" rel="noopener">claude.ai에서 풀이 보기</a></div>`;
 
 // ===== 상태 =====
 let state={env:'pending',profiles:[],cur:null,settings:{year:'ipchun',month:'jeolgi',zi:'split',dst:true,lon:true},view:'chart',store:'local',consent:null};
@@ -456,6 +455,206 @@ async function setCache(k,v){
 }
 function banner(t){const b=$('banner');b.textContent=t;b.style.display=t?'block':'none'}
 
+// ===== 규칙 기반 풀이 (Claude 없이) =====
+const hasB=w=>{w=String(w).replace(/\([^)]*\)$/,'');const c=w.charCodeAt(w.length-1)-0xAC00;return c>=0&&c<=11171&&c%28!==0};
+const jo=(w,a,b)=>w+(hasB(w)?a:b);
+const GROUP=['비겁','식상','재성','관성','인성'];
+const GROUP_T={비겁:'비겁(나와 같은 기운)',식상:'식상(표현력·재능의 기운)',재성:'재성(재물·현실 감각의 기운)',관성:'관성(규칙·명예·직장의 기운)',인성:'인성(배움·보살핌의 기운)'};
+const GROUP_TXT={
+비겁:{many:'자존심과 독립심이 강하고 내 방식대로 밀고 나가는 힘이 있어요. 친구·동료가 많은 대신 경쟁도 잦고, 돈이 모이기보다 나가기 쉬운 편이에요.',none:'남과 부딪히기보다 양보를 잘하는 편이에요. 다만 내 몫을 챙기는 힘이 약할 수 있어 “이건 내 것”이라고 말하는 연습이 도움이 돼요.'},
+식상:{many:'말솜씨와 손재주, 아이디어가 많아 표현하는 일에 강해요. 다만 하고 싶은 말을 참기 어려워 윗사람이나 규칙과 부딪힐 수 있어요.',none:'생각을 밖으로 드러내는 데 서툴러 실력보다 덜 알려질 수 있어요. 글이나 말로 정리해 보여 주는 습관이 큰 도움이 돼요.'},
+재성:{many:'현실 감각과 돈 감각이 좋고 일을 벌이는 걸 좋아해요. 다만 욕심이 앞서면 체력과 실속을 놓칠 수 있어요.',none:'돈 자체보다 의미와 사람을 중시하는 편이에요. 재테크는 자동이체처럼 미리 정해 두는 방식이 잘 맞아요.'},
+관성:{many:'책임감이 강하고 조직에서 인정받는 편이지만, 압박과 스트레스를 많이 받기도 해요.',none:'틀에 얽매이는 걸 싫어하고 자유롭게 일하는 걸 좋아해요. 스스로 마감과 규칙을 정해 두면 실력이 더 잘 나와요.'},
+인성:{many:'생각이 깊고 배우는 걸 좋아하며 주변의 도움을 잘 받아요. 다만 생각이 많아 실행이 늦어질 수 있어요.',none:'남의 도움보다 스스로 부딪혀 배우는 타입이에요. 쉬는 시간과 공부 시간을 일부러 챙기면 좋아요.'}};
+const ILGAN=[
+{n:'갑목(甲木, 곧게 자라는 큰 나무)',c:'정직하고 곧은 성격에 앞장서는 리더십이 있어요. 한번 정하면 밀고 나가는 추진력이 장점이고, 고집이 세 보일 수 있는 게 아쉬운 점이에요.'},
+{n:'을목(乙木, 덩굴과 화초)',c:'부드럽고 유연해서 어떤 환경에도 잘 적응하고 사람들과 쉽게 어울려요. 끈기가 강점이고, 눈치를 많이 보느라 속으로 걱정을 쌓아 두기 쉬워요.'},
+{n:'병화(丙火, 하늘의 태양)',c:'밝고 열정적이며 솔직해서 주변을 환하게 만들어요. 표현력이 좋고 정이 많지만, 쉽게 달아올랐다가 금방 식는 면이 있어요.'},
+{n:'정화(丁火, 촛불과 등불)',c:'따뜻하고 섬세해서 사람을 세심하게 챙겨요. 집중력이 좋고 한 분야를 깊이 파고들지만, 서운한 일을 속으로 앓는 편이에요.'},
+{n:'무토(戊土, 큰 산)',c:'듬직하고 믿음직해서 사람들이 기대는 존재예요. 포용력이 크고 쉽게 흔들리지 않지만, 변화에 느리고 고집스러워 보일 수 있어요.'},
+{n:'기토(己土, 논밭의 기름진 흙)',c:'실속 있고 꼼꼼해서 사람과 일을 잘 길러 내요. 보살피는 마음이 크지만 걱정이 많고 손해를 보면서도 참는 편이에요.'},
+{n:'경금(庚金, 바위와 무쇠)',c:'결단력과 의리가 있고 원칙을 지켜요. 맺고 끊음이 분명한 게 장점이고, 말이 직설적이라 오해를 사기도 해요.'},
+{n:'신금(辛金, 다듬어진 보석)',c:'섬세하고 깔끔하며 미적 감각과 자존심이 있어요. 완성도를 중시하지만 예민해서 작은 말에도 상처받기 쉬워요.'},
+{n:'임수(壬水, 큰 강과 바다)',c:'생각의 스케일이 크고 지혜로우며 자유로운 편이에요. 포용력과 적응력이 좋지만, 관심이 자주 바뀌어 변덕스러워 보일 수 있어요.'},
+{n:'계수(癸水, 비와 이슬)',c:'총명하고 직관이 좋으며 차분하게 공감해요. 조용히 스며드는 힘이 있지만 생각이 많아 혼자 고민을 키우기 쉬워요.'}];
+const STR_TXT={신강:'내 기운이 센 편이라 밀어붙이는 힘이 좋아요. 대신 그 힘을 쏟을 곳(일·운동·표현)이 있어야 답답하지 않아요.',중화:'기운이 비교적 고르게 짜여 있어 큰 기복 없이 상황에 맞춰 움직이는 편이에요.',신약:'내 기운이 약한 편이라 혼자 다 떠안으면 쉽게 지쳐요. 믿을 사람과 환경의 도움을 받을 때 실력이 더 잘 나와요.'};
+const YONG_TIP=[
+'초록·파랑 계열 색, 동쪽 방향, 산책이나 식물 키우기, 새로운 걸 배우는 일이 도움이 돼요. 계절로는 봄에 힘이 나요.',
+'빨강·주황 계열 색, 남쪽 방향, 햇볕 쬐기·땀 나는 운동·사람 만나기·발표가 도움이 돼요. 계절로는 여름에 힘이 나요.',
+'노랑·갈색 계열 색, 규칙적인 생활, 저축 습관, 등산처럼 땅을 밟는 활동이 도움이 돼요. 환절기에 몸과 마음을 잘 챙기세요.',
+'흰색·금속색, 서쪽 방향, 정리정돈·계획표 세우기·맺고 끊는 결단이 도움이 돼요. 계절로는 가을에 힘이 나요.',
+'검정·남색 계열 색, 북쪽 방향, 독서·명상·물가 산책·충분한 잠이 도움이 돼요. 계절로는 겨울에 힘이 나요.'];
+const GEOK_TXT={
+'정관격':'원칙과 책임감이 강한 유형이에요. 공직·관리직·대기업처럼 체계가 있는 곳에서 인정받기 쉬워요.',
+'편관격(칠살격)':'어려운 상황을 돌파하는 추진력이 있는 유형이에요. 군·경·의료·현장 리더처럼 긴장감 있는 일에서 빛나요.',
+'정재격':'성실하고 꼼꼼해 차곡차곡 쌓는 유형이에요. 재무·회계·관리처럼 안정적이고 정확함이 필요한 일이 잘 맞아요.',
+'편재격':'사업 감각과 활동성이 좋은 유형이에요. 영업·사업·유통처럼 사람과 돈이 넓게 오가는 일이 잘 맞아요.',
+'식신격':'여유롭고 한 가지 기술을 깊게 다듬는 유형이에요. 요리·교육·전문 기술직처럼 결과물을 만드는 일이 잘 맞아요.',
+'상관격':'재능과 말솜씨, 창의력이 뛰어난 유형이에요. 예술·방송·기획·강의처럼 표현하는 일이 잘 맞아요.',
+'정인격':'배움과 자격, 문서에 강한 유형이에요. 교육·연구·공직처럼 지식을 쌓아 쓰는 일이 잘 맞아요.',
+'편인격':'독특한 직관과 전문성을 가진 유형이에요. IT·연구·예술·상담처럼 남다른 시선이 필요한 일이 잘 맞아요.',
+'건록격':'자립심이 강해 스스로 일궈 내는 유형이에요. 전문직이나 내 이름을 걸고 하는 일이 잘 맞아요.',
+'양인격':'승부욕과 결단력이 강한 유형이에요. 경쟁이 있는 분야나 강한 책임이 따르는 전문직에서 힘을 발휘해요.',
+'비겁격':'독립심이 강하고 동료와 함께할 때 힘이 나는 유형이에요. 협업과 내 영역이 분명한 일이 잘 맞아요.'};
+const ORGAN=['간·담·눈·근육','심장·혈액순환','위장·소화기','폐·호흡기·대장·피부','신장·방광·허리'];
+const SAL_TXT={도화살:'사람을 끄는 매력이 있어 인기가 많아요.',홍염살:'끼와 매력이 겉으로 잘 드러나요.',화개살:'예술·학문·종교처럼 깊이 파고드는 분야에 끌려요.',역마살:'이동과 변화가 많고 한곳에 머무르기보다 움직일 때 운이 열려요.',천을귀인:'어려울 때 도와주는 사람이 나타나는 복이 있어요.',문창귀인:'공부와 글재주가 좋아 시험·문서에 강해요.',양인살:'결단이 칼같이 빠르고 추진력이 강해요. 다툼과 다치는 일만 조심하면 돼요.',괴강살:'우두머리 기질과 강한 개성이 있어요.',백호살:'에너지가 강한 대신 운전·운동할 때 다치지 않게 조심하면 좋아요.'};
+const SPOUSE=[
+'배우자 자리(일지)에 비겁이 있어 친구 같은 대등한 관계가 편해요. 서로 자존심을 세우기보다 역할을 나누면 좋아요.',
+'배우자 자리(일지)에 식상이 있어 상대를 잘 챙기고 표현도 잘해요. 다만 잔소리처럼 들리지 않게 조심하면 좋아요.',
+'배우자 자리(일지)에 재성이 있어 현실적이고 다정한 관계를 만들어요. 배우자 덕을 기대할 수 있는 자리예요.',
+'배우자 자리(일지)에 관성이 있어 서로 예의를 지키는 반듯한 관계예요. 책임감 있는 상대와 인연이 깊어요.',
+'배우자 자리(일지)에 인성이 있어 편안하게 보살펴 주는 관계예요. 서로에게 기댈 언덕이 되어 줘요.'];
+
+function groupCounts(A){
+  const g=[0,0,0,0,0];
+  A.pillars.forEach(p=>{if(p.g===null)return;
+    if(p.k!=='일주')g[(gEl(p.g)-gEl(A.d)+5)%5]++;
+    const h=HIDE[p.z];g[(gEl(h[h.length-1])-gEl(A.d)+5)%5]++;});
+  return g;
+}
+function interpret(A){
+  const g=groupCounts(A), me=gEl(A.d), il=ILGAN[A.d];
+  const many=GROUP.filter((_,i)=>g[i]>=3), none=GROUP.filter((_,i)=>g[i]===0);
+  const sk=A.strength;
+  const salP=A.sal.filter(s=>SAL_TXT[s]);
+  // 성격
+  const pers=[`나를 나타내는 일간은 ${jo(il.n,'이에요','예요')}. ${il.c}`,STR_TXT[sk]];
+  many.forEach(k=>pers.push(`${jo(GROUP_T[k],'이','가')} 많아요. ${GROUP_TXT[k].many}`));
+  none.forEach(k=>pers.push(`${jo(GROUP_T[k],'이','가')} 원국에 없어요. ${GROUP_TXT[k].none}`));
+  if(salP.length)pers.push('타고난 기운(신살)으로는 '+salP.map(s=>`${s}(${DESC[s]}) — ${SAL_TXT[s]}`).join(' '));
+  const persOne=`${il.n.split('(')[0]} 일간의 ${({신강:'추진력 강한',중화:'균형 잡힌',신약:'섬세하고 협력형인'})[sk]} 성격${many.length?`, ${jo(many.join('·'),'이','가')} 두드러져요`:'이에요'}`;
+  // 재물·직업
+  const mon=[];
+  mon.push(g[2]>=3?`재성(재물의 기운)이 ${g[2]}개로 많아 ${GROUP_TXT.재성.many}`:g[2]===0?`재성(재물의 기운)이 없어요. ${GROUP_TXT.재성.none}`:`재성(재물의 기운)이 ${g[2]}개로 적당해서 무리하지 않고 꾸준히 모으는 힘이 있어요.`);
+  if(g[1]&&g[2])mon.push('식상(재능)과 재성(재물)이 함께 있어 재능이 돈으로 이어지는 구조(식상생재)예요. 손에 기술을 쥐거나 내 결과물을 파는 방식이 유리해요.');
+  if(g[3]&&g[4])mon.push('관성(직장·명예)과 인성(배움·자격)이 함께 있어 조직에서 인정받고 자리가 올라가는 구조(관인상생)예요. 자격증·시험·승진 운을 살리기 좋아요.');
+  if(sk==='신약'&&g[2]>=3)mon.push('다만 내 기운에 비해 재물 기운이 커서(재다신약) 돈 욕심을 부리면 몸이 먼저 지칠 수 있어요. 혼자보다 믿을 파트너와 함께 키우는 편이 좋아요.');
+  if(sk==='신강'&&g[0]>=3)mon.push('내 기운이 세고 비겁도 많아 돈이 들어와도 나가기 쉬워요. 보증·동업·돈 거래는 특히 신중하게 하세요.');
+  mon.push(`직업 성향으로는 ${A.gName} — ${GEOK_TXT[A.gName]||''}`);
+  const monOne=g[1]&&g[2]?'재능을 돈으로 바꾸는 힘이 있는 사주예요':g[3]&&g[4]?'조직에서 인정받으며 올라가는 사주예요':g[2]>=3?'돈 감각이 좋지만 실속 관리가 관건이에요':g[2]===0?'돈보다 의미를 좇는 편이라 저축은 자동으로 해 두세요':'꾸준히 쌓아 가는 안정형 재물운이에요';
+  // 연애·결혼
+  const male=A.pr.gender==='1', star=male?2:3, sn=g[star];
+  const love=[];
+  love.push(`${male?'남성은 재성(아내·연인의 별)':'여성은 관성(남편·연인의 별)'}으로 인연을 봐요. `+(sn===0?'인연의 별이 원국에 없어요. 연애를 서두르기보다 대운·세운에서 그 별이 들어오는 해를 살리면 좋아요.':sn>=3?`인연의 별이 ${sn}개로 많아 이성이 잘 따르지만, 마음을 한 사람에게 정하기까지 고민이 길 수 있어요.`:`인연의 별이 ${sn}개로 적당해 자연스럽게 인연이 이어지는 편이에요.`));
+  love.push(SPOUSE[(gEl(HIDE[A.pillars[1].z].slice(-1)[0])-me+5)%5]);
+  const peach=['도화살','홍염살'].filter(x=>A.sal.includes(x));
+  if(peach.length)love.push(`${jo(peach.join('·')+'(매력과 끼)','이','가')} 있어 첫인상에서 호감을 사기 쉬워요.`);
+  const dz=A.pillars[1].z;
+  if(A.pillars.some(p=>p.k!=='일주'&&p.g!==null&&(p.z-dz+12)%12===6))love.push('배우자 자리(일지)가 다른 글자와 충(부딪힘)해 관계에 변화가 생기기 쉬워요. 대화로 미리 맞춰 가면 오히려 단단해져요.');
+  const loveOne=sn===0?'인연은 때를 기다리면 와요, 들어오는 해를 살리세요':sn>=3?'인기는 많고 고르는 게 숙제인 연애운이에요':'자연스럽게 인연이 이어지는 연애운이에요';
+  // 건강
+  const mx=A.w.indexOf(Math.max(...A.w)), mn=A.w.indexOf(Math.min(...A.w));
+  const hea=[`오행 중 ${EL[mx]}(${EL_H[mx]}) 기운이 가장 강하고 ${EL[mn]}(${EL_H[mn]}) 기운이 가장 약해요. 명리학에서는 ${jo(EL[mx],'은','는')} ${ORGAN[mx]}, ${jo(EL[mn],'은','는')} ${jo(ORGAN[mn],'과','와')} 연결해 봐요.`,
+    `그래서 ${ORGAN[mx]} 쪽에 무리가 가지 않게 하고, 약한 ${EL[mn]} 기운을 생활에서 보충하면 좋아요. ${YONG_TIP[mn]}`,
+    '이건 명리학적 참고일 뿐 의학적 판단이 아니에요. 몸에 이상이 느껴지면 꼭 병원 진료를 받으세요.'];
+  const heaOne=`${ORGAN[mx].split('·')[0]} 관리와 ${EL[mn]} 기운 보충이 포인트예요`;
+  // 용신·격국
+  const yong={oneLine:`나에게 가장 필요한 기운은 ${jo(EL[A.yong]+'('+EL_H[A.yong]+')','이에요','예요')}`,detail:[
+    `나를 돕는 기운(비겁·인성)의 비중이 ${Math.round(A.ratio*100)}%라서 ${jo(A.strLabel,'으로','로')} 봐요. 그래서 ${A.ratio>=0.5?'넘치는 내 기운을 덜어 주거나 써 줄':'약한 나를 받쳐 줄'} 기운이 필요해요.`,
+    `용신(균형을 잡아 주는 기운)은 ${EL[A.yong]}, 희신(용신을 돕는 기운)은 ${EL[A.hee]}, 기신(균형을 깨는 기운)은 ${jo(EL[A.gi],'이에요','예요')}.${A.johu?' 또 '+A.johu+'.':''}`,
+    `생활 속 활용법: ${YONG_TIP[A.yong]}`,
+    '용신은 학파마다 판단이 달라 참고용으로 보세요.'].join('\n')};
+  const geok={oneLine:`${A.gName} — ${(GEOK_TXT[A.gName]||'').split('.')[0]}`,detail:[
+    `격국(사주의 큰 틀)은 태어난 달의 지지(${ZHI[A.pillars[2].z]}${ZHI_K[A.pillars[2].z]})에 숨은 기운을 기준으로 정해요. 이 사주는 ${jo(A.gName,'으로','로')} 봐요.`,
+    GEOK_TXT[A.gName]||'',
+    '격국 역시 보는 방법이 여러 가지라 진로를 정하는 참고 정도로 활용하세요.'].join('\n')};
+  return {summary:`${il.n.split('(')[0]} 일간, ${A.strLabel} · 용신 ${EL[A.yong]} · ${A.gName}. ${persOne}.`,
+    topics:[{key:'personality',title:'성격·대인관계',oneLine:persOne,detail:pers.join('\n')},
+      {key:'money',title:'재물·직업',oneLine:monOne,detail:mon.join('\n')},
+      {key:'love',title:'연애·결혼',oneLine:loveOne,detail:love.join('\n')},
+      {key:'health',title:'건강',oneLine:heaOne,detail:hea.join('\n')}],
+    yongsin:yong,gyeokguk:geok};
+}
+
+// ===== 연간·대운·월운·일진 =====
+const YEAR_COLOR=['푸른','붉은','노란','흰','검은'];
+const SEUN={
+비견:{k:'독립·자기주도의 해',w:'혼자 힘으로 일을 밀고 나가기 좋아요. 동업이나 공동 투자는 신중하게 하세요.',m:'나가는 돈이 늘 수 있어 지출 계획을 세워 두면 좋아요.',r:'친구·동료와 어울릴 일이 많아지는 해예요.',h:'의욕이 넘쳐 무리한 운동이나 과로를 조심하세요.'},
+겁재:{k:'경쟁과 승부의 해',w:'경쟁자가 생기지만 승부욕이 실력을 끌어올려요.',m:'돈거래·보증·충동 지출을 특히 조심하세요.',r:'형제·친구와 이해관계를 깔끔하게 정리하면 좋아요.',h:'스트레스로 과로하기 쉬우니 쉬는 날을 정해 두세요.'},
+식신:{k:'여유와 재능의 해',w:'전문성을 쌓고 결과물을 내기 좋은 해예요.',m:'꾸준한 수입이 이어지는 편이에요.',r:'편안한 만남이 많고 먹을 복도 따라요.',h:'과식과 체중 관리에 신경 쓰면 좋아요.'},
+상관:{k:'표현과 변화의 해',w:'아이디어·발표·이직 욕구가 커지는 해예요. 윗사람에게는 말을 한 번 더 고르세요.',m:'재능으로 버는 기회가 생겨요.',r:'할 말은 하되 부드럽게 전하면 관계가 오히려 좋아져요.',h:'신경이 예민해지기 쉬워 잠을 잘 챙기세요.'},
+편재:{k:'활동과 기회의 해',w:'새 일과 사업 기회가 많이 들어와요.',m:'큰돈이 오가는 해라 투자는 신중하게, 기록은 꼼꼼하게 하세요.',r:'만남의 폭이 넓어져요.',h:'바빠서 체력이 빨리 닳으니 일정을 비워 두세요.'},
+정재:{k:'실속과 안정의 해',w:'맡은 일을 차근차근 쌓아 성과로 남기기 좋아요.',m:'저축과 계획적인 지출에 아주 좋은 해예요.',r:'안정적인 관계가 이어지고 결혼 이야기가 나오기도 해요.',h:'규칙적인 생활이 건강을 지켜 줘요.'},
+편관:{k:'도전과 압박의 해',w:'큰 책임이나 어려운 과제가 오지만 해내면 크게 인정받아요.',m:'예상치 못한 지출에 대비해 비상금을 두세요.',r:'갈등은 정면 승부보다 한발 물러서 푸는 게 좋아요.',h:'스트레스와 사고를 조심하세요.'},
+정관:{k:'인정과 자리의 해',w:'승진·합격·자리 이동처럼 공식적인 인정이 따라요.',m:'수입이 안정적인 편이에요.',r:'반듯한 인연이 들어오기 쉬워요.',h:'책임감 때문에 쌓이는 피로를 풀어 주세요.'},
+편인:{k:'탐구와 전환의 해',w:'새 분야 공부나 자격 준비에 좋아요. 생각이 많아지니 메모로 정리하세요.',m:'쓰기보다 배움에 투자하면 나중에 돌아와요.',r:'혼자만의 시간이 필요한 해예요.',h:'소화와 수면 리듬을 챙기세요.'},
+정인:{k:'배움과 도움의 해',w:'시험·문서·계약 운이 좋고 윗사람의 도움을 받아요.',m:'집·계약 같은 문서 관련 일이 생기기 쉬워요.',r:'가족과 어른들의 지원을 받는 해예요.',h:'휴식이 잘 되는 편이에요.'}};
+const DAY_TIP={비견:'내 페이스대로 하되 고집은 조금 내려놓으세요.',겁재:'경쟁심과 충동 지출을 조심하세요.',식신:'맛있는 것 먹고 여유를 즐기기 좋아요.',상관:'아이디어는 좋지만 말은 한 번 더 고르세요.',편재:'사람을 만나고 움직일수록 좋은 날이에요.',정재:'꼼꼼하게 정리하고 실속을 챙기기 좋아요.',편관:'부담스러운 일이 와도 침착하게 하나씩 처리하세요.',정관:'약속과 규칙을 지키면 인정받는 날이에요.',편인:'혼자 생각을 정리하는 시간이 도움이 돼요.',정인:'공부하거나 도움을 받기 좋은 날이에요.'};
+const yearGZ=y=>{const i=((y-4)%60+60)%60;return{g:i%10,z:i%12}};
+const pairIn=(a,b,list)=>list.some(([x,y])=>(a===x&&b===y)||(a===y&&b===x));
+function yearScore(A,g,z){
+  let s=55,why=[];
+  const e=gEl(g);
+  if(e===A.yong){s+=15;why.push(`올해 천간이 용신(${EL[A.yong]})`)}else if(e===A.hee){s+=8;why.push(`올해 천간이 희신(${EL[A.hee]})`)}else if(e===A.gi){s-=10;why.push(`올해 천간이 기신(${EL[A.gi]})`)}
+  const ze=ZHI_EL[z];
+  if(ze===A.yong){s+=6;why.push('지지도 용신 기운')}else if(ze===A.gi){s-=5;why.push('지지는 기신 기운')}
+  const dz=A.pillars[1].z, yz=A.pillars[3].z;
+  if((z-dz+12)%12===6){s-=12;why.push('일지와 충')}
+  if(pairIn(z,dz,[[0,1],[2,11],[3,10],[4,9],[5,8],[6,7]])){s+=8;why.push('일지와 합')}
+  if((z-yz+12)%12===6){s-=5;why.push('띠와 충')}
+  if(pairIn(z,dz,[[0,7],[1,6],[2,9],[3,8],[4,11],[5,10]])){s-=5;why.push('일지와 원진')}
+  s=Math.max(10,Math.min(95,s));
+  return {s,why,label:s>=70?'좋음':s>=45?'보통':'조심'};
+}
+function yearReading(A,y){
+  const {g,z}=yearGZ(y), ss=sipsin(A.d,g), zs=sipsin(A.d,HIDE[z].slice(-1)[0]), sc=yearScore(A,g,z), S=SEUN[ss];
+  const intro=`${y}년은 ${GAN_K[g]}${ZHI_K[z]}(${GAN[g]}${ZHI[z]})년, ${YEAR_COLOR[gEl(g)]} ${ANIMALS[z]}의 해예요. 천간 ${jo(GAN_K[g]+EL[gEl(g)]+'('+EL_H[gEl(g)]+')','과','와')} 지지 ${ZHI_K[z]}${EL[ZHI_EL[z]]}(${EL_H[ZHI_EL[z]]})의 기운이 흐르는 해예요.`;
+  const dz=A.pillars[1].z, yz=A.pillars[3].z;
+  const branch=[];
+  if((z-dz+12)%12===6)branch.push('올해 지지가 일지(나와 배우자의 자리)와 충(정면으로 부딪힘)해 이사·이직·관계 변화가 생기기 쉬워요. 변화를 미리 계획하면 좋은 기회가 돼요.');
+  if(pairIn(z,dz,[[0,1],[2,11],[3,10],[4,9],[5,8],[6,7]]))branch.push('올해 지지가 일지와 합(손잡음)해 좋은 인연과 협력이 잘 맺어져요.');
+  if((z-yz+12)%12===6)branch.push('띠와 충해 집안이나 생활 환경에 변화가 생길 수 있어요.');
+  const detail=[intro,
+    `나에게 ${y}년은 천간이 ${ss}(${DESC[ss]}), 지지가 ${zs}(${DESC[zs]})인 해라서 한마디로 “${S.k}”예요. 운 점수는 ${sc.s}점(${sc.label})${sc.why.length?' — '+sc.why.join(', '):''}.`,
+    ...branch,
+    `일: ${S.w}`,`돈: ${S.m}`,`관계: ${S.r}`,`건강: ${S.h}`].join('\n');
+  return {y,g,z,ss,sc,oneLine:`${S.k} — ${sc.label}(${sc.s}점)`,detail,intro};
+}
+function ruleLuck(A,ctx){
+  const {today,w1,w2,cd,Y,wol}=ctx;
+  const why=d=>d.why.length?d.why.join(', '):'특별히 부딪히는 기운은 없어요';
+  const wk=(arr,name)=>{
+    const best=[...arr].sort((a,b)=>b.s-a.s)[0], worst=[...arr].sort((a,b)=>a.s-b.s)[0];
+    const dn=d=>{const x=new Date(d.date+'T12:00');return `${x.getMonth()+1}/${x.getDate()}(${'일월화수목금토'[x.getDay()]})`};
+    const goods=arr.filter(d=>d.label==='좋음'), bads=arr.filter(d=>d.label==='조심');
+    return {oneLine:`${jo(name,'은','는')} ${goods.length>=3?'흐름이 좋은 편이에요':bads.length>=2?'조심할 날이 끼어 있어요':'무난한 흐름이에요'} · 가장 좋은 날 ${dn(best)}`,
+      detail:[`가장 좋은 날은 ${dn(best)} ${GAN_K[best.g]}${ZHI_K[best.z]}일(${best.s}점)이에요. ${DAY_TIP[best.ss]}`,
+        worst.s<best.s?`가장 조심할 날은 ${dn(worst)} ${GAN_K[worst.g]}${ZHI_K[worst.z]}일(${worst.s}점)이에요. ${why(worst)} 때문이라 무리한 약속이나 큰 결정은 다른 날로 미루는 게 좋아요.`:'',
+        goods.length?`좋은 날: ${goods.map(dn).join(', ')}`:'',bads.length?`조심할 날: ${bads.map(dn).join(', ')}`:''].filter(Boolean).join('\n')};
+  };
+  const yr=yearReading(A,Y), ny=yearReading(A,Y+1);
+  let daeun={oneLine:'아직 첫 대운이 시작되기 전이에요',detail:'대운은 정해진 나이부터 10년 단위로 바뀌어요.'};
+  if(cd>=0){const d=A.dayun[cd], ss=sipsin(A.d,d.g), e=gEl(d.g), nx=A.dayun[cd+1];
+    const fit=e===A.yong?'용신 기운이 들어오는 시기라 힘을 받기 좋아요.':e===A.hee?'희신 기운이 들어와 무난하게 힘을 받는 시기예요.':e===A.gi?'기신 기운이 들어오는 시기라 무리한 확장보다 내실을 다지는 게 좋아요.':'큰 치우침 없이 흘러가는 시기예요.';
+    daeun={oneLine:`지금은 ${d.age}세부터 이어지는 ${GAN_K[d.g]}${ZHI_K[d.z]} 대운, “${SEUN[ss].k.replace('의 해','')}”의 10년이에요`,
+      detail:[`${d.start}년(${d.age}세)부터 10년 동안 ${GAN[d.g]}${ZHI[d.z]} 대운이 흘러요. 천간이 나에게 ${jo(ss+'('+DESC[ss]+')','이라서','라서')} ${SEUN[ss].w}`,fit,
+        nx?`다음 대운은 ${nx.start}년(${nx.age}세)부터 ${GAN_K[nx.g]}${ZHI_K[nx.z]}로, ${sipsin(A.d,nx.g)}(${DESC[sipsin(A.d,nx.g)]})의 흐름이 이어져요.`:''].filter(Boolean).join('\n')};}
+  return {today:{oneLine:`${today.ss} 기운의 날 — ${today.label}(${today.s}점)`,detail:`오늘 일진 ${GAN_K[today.g]}${ZHI_K[today.z]}은 나에게 ${today.ss}(${DESC[today.ss]})의 기운이에요. ${why(today)}.`,tip:DAY_TIP[today.ss]},
+    thisWeek:wk(w1,'이번 주'),nextWeek:wk(w2,'다음 주'),daeun,
+    seun:{oneLine:`${Y}년: ${yr.oneLine} / ${Y+1}년: ${ny.oneLine}`,detail:yr.detail+`\n\n${Y+1}년 미리 보기: ${ny.intro} 나에게는 “${SEUN[ny.ss].k}”예요(${ny.sc.s}점).`},
+    wolun:wol.map(m=>{const ss=sipsin(A.d,m.g), sc=yearScore(A,m.g,m.z);return{month:`${m.m}월 ${GAN_K[m.g]}${ZHI_K[m.z]}`,oneLine:`${SEUN[ss].k.replace('의 해','')}의 달 · ${sc.label}. ${SEUN[ss].w}`}})};
+}
+
+// ===== 궁합 문구 =====
+const REL_TIP={친구:'서로의 다른 점을 재미로 받아들이면 오래가는 친구가 돼요.',가족:'말하지 않아도 알겠지 하기보다 고마움과 서운함을 표현해 주세요.',연인:'좋을 때 서로의 방식(연락·데이트)을 미리 맞춰 두면 다툼이 줄어요.',부부:'돈과 집안일 역할을 분명히 나누면 큰 갈등이 줄어요.',동료:'역할과 마감을 분명히 정하면 서로의 장점이 살아나요.',선후배:'조언은 짧게, 칭찬은 구체적으로 하면 관계가 편해져요.'};
+const REL_VIEW={친구:'우정과 함께 노는 궁합',가족:'서로 이해하고 돌보는 궁합',연인:'애정과 끌림의 궁합',부부:'함께 생활하는 궁합',동료:'함께 일하는 궁합',선후배:'이끌고 따르는 궁합'};
+function ruleMatch(A,B,M,rel){
+  const strengths=[],cautions=[];
+  M.pts.forEach(p=>{(/충|원진/.test(p)?cautions:strengths).push(p)});
+  const ea=gEl(A.d),eb=gEl(B.d);
+  if((ea+1)%5===eb)strengths.push(`${A.pr.name}님의 ${EL[ea]} 기운이 ${B.pr.name}님의 ${EL[eb]} 기운을 살려 주는 관계(상생)예요.`);
+  if((eb+1)%5===ea)strengths.push(`${B.pr.name}님의 ${EL[eb]} 기운이 ${A.pr.name}님의 ${EL[ea]} 기운을 살려 주는 관계(상생)예요.`);
+  if((ea+2)%5===eb)cautions.push(`${A.pr.name}님의 ${jo(EL[ea],'이','가')} ${B.pr.name}님의 ${jo(EL[eb],'을','를')} 누르는 관계(상극)라, ${A.pr.name}님이 주도권을 잡기 쉬워요.`);
+  if((eb+2)%5===ea)cautions.push(`${B.pr.name}님의 ${jo(EL[eb],'이','가')} ${A.pr.name}님의 ${jo(EL[ea],'을','를')} 누르는 관계(상극)라, ${B.pr.name}님이 주도권을 잡기 쉬워요.`);
+  if(ea===eb)strengths.push('같은 오행의 일간이라 생각과 속도가 비슷해 금방 통해요. 다만 둘 다 양보하지 않으면 부딪힐 수 있어요.');
+  if(!strengths.length)strengths.push('큰 합은 없지만 부딪히는 기운도 적어 편하게 지낼 수 있어요.');
+  if(!cautions.length)cautions.push('두드러진 충돌은 없어요. 익숙함에 서로를 소홀히 하지 않는 것만 조심하세요.');
+  const lv=M.s>=80?'아주 잘 맞는':M.s>=65?'잘 맞는 편인':M.s>=50?'무난한':'서로 노력이 필요한';
+  return {oneLine:`${jo(rel,'으로서','로서')} ${lv} 사이예요 (${M.s}점)`,
+    detail:[`${A.pr.name}님은 ${ILGAN[A.d].n}, ${B.pr.name}님은 ${ILGAN[B.d].n} 일간이에요.`,`${jo(REL_VIEW[rel]||'관계 궁합','으로','로')} 보면 ${lv} 사이로, 점수는 일간·일지의 합충과 서로의 용신을 얼마나 채워 주는지로 계산했어요.`].join('\n'),
+    strengths,cautions,tip:REL_TIP[rel]||''};
+}
+
 // ===== 화면: 원국 =====
 const cur=()=>state.profiles.find(p=>p.id===state.cur);
 function charCell(g,isG){
@@ -509,7 +708,7 @@ function chartJSON(A){
 const RULES='규칙: 친근한 해요체로 쓴다. 사주 전문용어(십신, 신살, 합충, 용신 등)를 쓸 때마다 바로 뒤 괄호에 쉬운 뜻을 붙인다. 예: 도화살(인기·이성운이 따르는 기운). 주어진 계산값만 근거로 쓰고 새로 계산하지 않는다. 겁주거나 단정하지 말고 좋은 점과 조심할 점을 균형 있게 쓴다. 건강은 의료 조언이 아님을 전제로 생활 습관 수준만, 재물은 투자 권유 없이 쓴다. 출력은 JSON 하나만.';
 async function askJSON(prompt,box){
   if(!sample&&window.claude?.use){try{sample=await window.claude.use('sample')}catch(e){}}
-  if(!sample){box.innerHTML=claudeLink('풀이');return null}
+  if(!sample){box.innerHTML='<div class="loading">이 화면에서는 Claude를 쓸 수 없어요. 위의 풀이는 그대로 볼 수 있어요.</div>';return null}
   try{return await sample.json(prompt,{modelTier:'default'})}
   catch(e){box.innerHTML=`<div class="loading">${e.code==='rate_limited'?'요청이 많아 잠시 쉬어야 해요. 조금 뒤 다시 눌러 주세요.':e.code==='not_granted'?'Claude 사용을 허용해야 풀이를 만들 수 있어요.':'풀이를 만들지 못했어요. 다시 시도해 주세요.'}</div>`;return null}
 }
@@ -520,20 +719,22 @@ async function renderRead(){
   const pr=cur(),box=$('readBody');
   if(!pr){box.innerHTML='<p style="margin-top:24px">먼저 프로필을 추가해 주세요.</p>';return}
   const A=compute(pr), k=keyOf('read',pr.id,hashP(pr,state.settings));
-  const c=await getCache(k);
-  if(c){box.innerHTML=readHTML(c);return}
-  box.innerHTML=`<h2>${esc(pr.name)}님의 주제별 풀이</h2><p>성격·대인관계, 재물·직업, 연애·결혼, 건강과 용신·격국을 한 줄 요약과 자세한 설명으로 풀어 드려요. 한 번 만든 풀이는 저장돼서 다시 봐도 같아요.</p>${state.env==='web'?claudeLink('주제별 풀이'):'<button class="pri" type="button" id="goRead">풀이 만들기</button>'}`;
-  if(state.env==='web')return;
+  box.innerHTML=readHTML(interpret(A))+`<div id="aiMore" style="margin-top:24px"></div>`;
+  if(state.env!=='claude')return;
+  const more=$('aiMore'), c=await getCache(k);
+  const showAi=v=>{more.innerHTML=`<h2>Claude가 쓴 자세한 풀이</h2>`+readHTML(v,true)};
+  if(c){showAi(c);return}
+  more.innerHTML=`<div class="card"><p>위 풀이는 정해진 규칙으로 만든 기본 풀이예요. Claude가 사주 전체를 이어서 읽은 더 자연스러운 풀이도 볼 수 있어요.</p><button class="pri" type="button" id="goRead">Claude로 더 자세히 풀기</button></div>`;
   $('goRead').onclick=async()=>{
-    box.innerHTML=`<div class="loading">풀이를 쓰고 있어요… 30초쯤 걸려요.</div>`;
-    const v=await askJSON(`너는 자평명리 기반 사주 풀이가다. 아래 계산 결과로 풀이를 써라.\n${RULES}\n형식: {"summary":"사주 전체 한 줄 총평","topics":[{"key":"personality","title":"성격·대인관계","oneLine":"한 줄 요약","detail":"4~6문단 상세 설명, 문단은 \\n으로 구분"},{"key":"money","title":"재물·직업",...},{"key":"love","title":"연애·결혼",...},{"key":"health","title":"건강",...}],"yongsin":{"oneLine":"","detail":"용신·희신·기신을 왜 그렇게 보는지 근거(신강약, 오행 비중, 조후)와 생활 속 활용법"},"gyeokguk":{"oneLine":"","detail":"격국 판단 근거와 성향·진로 의미"}}\n계산 결과:${JSON.stringify(chartJSON(A))}`,box);
+    more.innerHTML=`<div class="loading">풀이를 쓰고 있어요… 30초쯤 걸려요.</div>`;
+    const v=await askJSON(`너는 자평명리 기반 사주 풀이가다. 아래 계산 결과로 풀이를 써라.\n${RULES}\n형식: {"summary":"사주 전체 한 줄 총평","topics":[{"key":"personality","title":"성격·대인관계","oneLine":"한 줄 요약","detail":"4~6문단 상세 설명, 문단은 \\n으로 구분"},{"key":"money","title":"재물·직업",...},{"key":"love","title":"연애·결혼",...},{"key":"health","title":"건강",...}],"yongsin":{"oneLine":"","detail":"용신·희신·기신을 왜 그렇게 보는지 근거(신강약, 오행 비중, 조후)와 생활 속 활용법"},"gyeokguk":{"oneLine":"","detail":"격국 판단 근거와 성향·진로 의미"}}\n계산 결과:${JSON.stringify(chartJSON(A))}`,more);
     if(!v)return;
-    await setCache(k,v);box.innerHTML=readHTML(v);
+    await setCache(k,v);showAi(v);
   };
 }
-function readHTML(v){
+function readHTML(v,ai){
   const blk=(t,o)=>`<div class="card"><h3>${esc(t)}</h3><p class="big">${esc(o?.oneLine)}</p><details><summary>자세히 보기</summary>${para(o?.detail)}</details></div>`;
-  return `<h2>${esc(cur().name)}님 한 줄 총평</h2><p class="big" style="font-size:22px">${esc(v.summary)}</p>
+  return `${ai?'':`<h2>${esc(cur().name)}님 한 줄 총평</h2>`}<p class="big" style="font-size:22px">${esc(v.summary)}</p>
 <div class="cards">${(v.topics||[]).map(t=>blk(t.title,t)).join('')}</div>
 <h2>용신과 격국</h2><div class="cards">${blk('용신(균형을 잡아 주는 기운)',v.yongsin)}${blk('격국(사주의 큰 틀)',v.gyeokguk)}</div>`;
 }
@@ -554,32 +755,38 @@ async function renderLuck(){
 <div class="card"><p class="big">${T('일진')} ${GAN[today.g]}${ZHI[today.z]}(${gzK(today.g,today.z)}) — <span style="color:var(--${today.label==='좋음'?'wood':today.label==='조심'?'fire':'soft'})">${today.label}</span> ${today.s}점</p><p class="muted">${esc(today.ss)} 기운의 날${today.why.length?' · '+today.why.map(esc).join(', '):''}</p><div id="aiToday"></div></div>
 <h2>이번 주</h2>${wk(w1)}<div id="aiW1" style="margin-top:8px"></div>
 <h2>다음 주</h2>${wk(w2)}<div id="aiW2" style="margin-top:8px"></div>
-<div style="margin:16px 0"><button class="pri" type="button" id="goLuck">오늘·주간·흐름 풀이 보기</button> <span class="muted">하루 한 번 만들고 저장돼요.</span></div>
+<div style="margin:16px 0" id="luckMore"></div>
+<h2>${Y}년 올해 운세</h2><div class="card" id="yearCard"></div>
 <h2>${T('대운')}</h2><p class="muted">${A.forward?'순행':'역행'} · ${A.dayun[0]?.age}세부터 10년마다 바뀌어요.</p>
 <div class="dy">${A.dayun.map((d,i)=>`<div class="${i===cd?'now':''}"><div>${d.age}세~</div><div class="gz">${GAN[d.g]}${ZHI[d.z]}</div><div>${gzK(d.g,d.z)}</div><div>${sipsin(A.d,d.g)}</div><div class="muted">${d.start}년</div></div>`).join('')}</div>
 <div id="aiDy"></div>
 <h2>${T('세운')}</h2>
 <div class="dy">${seun.map(s=>`<div class="${s.y===Y?'now':''}"><div>${s.y}년</div><div class="gz">${GAN[s.g]}${ZHI[s.z]}</div><div>${gzK(s.g,s.z)}</div><div>${sipsin(A.d,s.g)}</div></div>`).join('')}</div>
-<div id="aiSe"></div>
+<div id="seList" class="card" style="margin-top:8px"></div><div id="aiSe"></div>
 <h2>${T('월운')} · ${Y}년</h2>
 <div class="dy">${wol.map(m=>`<div class="${m.m===curM?'now':''}"><div>${m.m}월</div><div class="gz">${GAN[m.g]}${ZHI[m.z]}</div><div>${gzK(m.g,m.z)}</div><div>${sipsin(A.d,m.g)}</div></div>`).join('')}</div>
 <p class="muted">월운은 절기 기준이라 각 달 4~8일 무렵 절입일부터 바뀌어요. 1월은 전년도 세운의 마지막 달이에요.</p>
 <div id="aiWo"></div>`;
   const k=keyOf('luck',pr.id,hashP(pr,state.settings),today.date);
+  const yr=yearReading(A,Y);
+  $('yearCard').innerHTML=`<p class="big">${esc(yr.oneLine)}</p>${para(yr.detail)}`;
+  $('seList').innerHTML=seun.map(s=>{const r=yearReading(A,s.y);return `<p style="margin:4px 0"><b>${s.y}년 ${GAN_K[s.g]}${ZHI_K[s.z]}</b> <span style="color:var(--${r.sc.label==='좋음'?'wood':r.sc.label==='조심'?'fire':'soft'})">${r.sc.label}</span> · ${esc(SEUN[r.ss].k)}</p>`}).join('');
   const show=v=>{
     const one=(o)=>o?`<p><b>${esc(o.oneLine)}</b></p><details><summary>자세히</summary>${para(o.detail)}</details>`:'';
     $('aiToday').innerHTML=one(v.today)+(v.today?.tip?`<p class="muted">오늘의 팁: ${esc(v.today.tip)}</p>`:'');
     $('aiW1').innerHTML=`<div class="card">${one(v.thisWeek)}</div>`;$('aiW2').innerHTML=`<div class="card">${one(v.nextWeek)}</div>`;
     $('aiDy').innerHTML=`<div class="card">${one(v.daeun)}</div>`;$('aiSe').innerHTML=`<div class="card">${one(v.seun)}</div>`;
     $('aiWo').innerHTML=`<div class="card">${(v.wolun||[]).map(m=>`<p><b>${esc(m.month)}</b> ${esc(m.oneLine)}</p>`).join('')}</div>`;
-    if($('goLuck'))$('goLuck').parentElement.hidden=true;
   };
-  const c=await getCache(k); if(c){show(c);return}
-  if(state.env==='web'){$('goLuck').parentElement.innerHTML=claudeLink('오늘·주간·흐름 풀이');return}
+  show(ruleLuck(A,{today,w1,w2,cd,Y,wol}));
+  if(state.env!=='claude')return;
+  const lm=$('luckMore'), c=await getCache(k);
+  if(c){show(c);lm.innerHTML='<p class="muted">아래 풀이 글은 Claude가 오늘 쓴 내용이에요.</p>';return}
+  lm.innerHTML='<button class="pri" type="button" id="goLuck">Claude로 더 자세히 풀기</button> <span class="muted">하루 한 번 만들고 저장돼요.</span>';
   $('goLuck').onclick=async()=>{
-    const st=$('goLuck').parentElement;st.innerHTML='<div class="loading">운세를 쓰고 있어요… 30초쯤 걸려요.</div>';
+    const st=lm;st.innerHTML='<div class="loading">운세를 쓰고 있어요… 30초쯤 걸려요.</div>';
     const v=await askJSON(`너는 자평명리 기반 운세 풀이가다. 원국과 아래 계산값으로 운세를 써라.\n${RULES}\n오늘 날짜 ${today.date}. 일진 점수는 규칙 계산값이니 점수와 어긋나지 않게 쓴다.\n형식: {"today":{"oneLine":"","detail":"2~3문단","tip":"한 문장 행동 팁"},"thisWeek":{"oneLine":"","detail":"좋은 날·조심할 날을 요일로 짚어 2문단"},"nextWeek":{"oneLine":"","detail":""},"daeun":{"oneLine":"현재 대운 한 줄","detail":"현재 대운과 다음 대운의 의미 2~3문단"},"seun":{"oneLine":"올해 운 한 줄","detail":"올해와 내년 2~3문단"},"wolun":[{"month":"1월","oneLine":""},...12개월]}\n원국:${JSON.stringify(chartJSON(A))}\n오늘:${JSON.stringify(today)}\n이번주:${JSON.stringify(w1.map(x=>({d:x.date,gz:GAN[x.g]+ZHI[x.z],s:x.s,why:x.why})))}\n다음주:${JSON.stringify(w2.map(x=>({d:x.date,gz:GAN[x.g]+ZHI[x.z],s:x.s,why:x.why})))}\n현재대운:${cd>=0?`${GAN[A.dayun[cd].g]}${ZHI[A.dayun[cd].z]}(${A.dayun[cd].age}세~)`:'대운 시작 전'}\n세운:${seun.map(s=>s.y+GAN[s.g]+ZHI[s.z]).join(',')}\n월운(${Y}):${wol.map(m=>m.m+'월'+GAN[m.g]+ZHI[m.z]).join(',')}`,st);
-    if(!v)return; await setCache(k,v); show(v);
+    if(!v)return; await setCache(k,v); show(v); st.innerHTML='<p class="muted">아래 풀이 글은 Claude가 오늘 쓴 내용이에요.</p>';
   };
 }
 
@@ -618,19 +825,26 @@ $('mGo').onclick=async()=>{
   box.innerHTML=head;
   const ids=[pa.id,pb.id].sort();
   const k=keyOf('match',ids[0],ids[1],rel,hashP(pa,state.settings),hashP(pb,state.settings));
-  const out=v=>{$('mAi').innerHTML=`<p class="big">${esc(v.oneLine)}</p>${para(v.detail)}<h3>잘 맞는 점</h3><ul>${(v.strengths||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><h3>조심할 점</h3><ul>${(v.cautions||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p><b>관계 팁</b> ${esc(v.tip)}</p>`};
-  const c=await getCache(k); if(c){out(c);return}
-  if(state.env==='web'){$('mAi').innerHTML=claudeLink('궁합 풀이');return}
-  $('mAi').innerHTML='<div class="loading">궁합 풀이를 쓰고 있어요…</div>';
-  const v=await askJSON(`너는 자평명리 기반 궁합 풀이가다. 두 사람의 관계는 "${rel}"이다. 이 관계에 맞는 관점으로만 쓴다(예: 친구면 우정·협력, 가족이면 이해·돌봄, 연인·부부면 애정·생활, 동료면 일 궁합).\n${RULES}\n규칙 점수 ${M.s}점과 근거 ${JSON.stringify(M.pts)}를 존중한다.\n형식: {"oneLine":"","detail":"3~4문단","strengths":["",""],"cautions":["",""],"tip":"한두 문장"}\nA:${JSON.stringify(chartJSON(A))}\nB:${JSON.stringify(chartJSON(B))}`,$('mAi'));
-  if(!v)return; await setCache(k,v); out(v);
+  const mHTML=v=>`<p class="big">${esc(v.oneLine)}</p>${para(v.detail)}<h3>잘 맞는 점</h3><ul>${(v.strengths||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><h3>조심할 점</h3><ul>${(v.cautions||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p><b>관계 팁</b> ${esc(v.tip)}</p>`;
+  const out=v=>{$('mAi').innerHTML=mHTML(v)};
+  out(ruleMatch(A,B,M,rel));
+  if(state.env!=='claude')return;
+  const box2=document.createElement('div');box2.style.marginTop='12px';$('mAi').after(box2);
+  const outAi=v=>{box2.innerHTML='<h3>Claude가 쓴 궁합 풀이</h3>'+mHTML(v)};
+  const c=await getCache(k); if(c){outAi(c);return}
+  box2.innerHTML='<button class="pri" type="button" id="mGoAi">Claude로 더 자세히 풀기</button>';
+  $('mGoAi').onclick=async()=>{
+  box2.innerHTML='<div class="loading">궁합 풀이를 쓰고 있어요…</div>';
+  const v=await askJSON(`너는 자평명리 기반 궁합 풀이가다. 두 사람의 관계는 "${rel}"이다. 이 관계에 맞는 관점으로만 쓴다(예: 친구면 우정·협력, 가족이면 이해·돌봄, 연인·부부면 애정·생활, 동료면 일 궁합).\n${RULES}\n규칙 점수 ${M.s}점과 근거 ${JSON.stringify(M.pts)}를 존중한다.\n형식: {"oneLine":"","detail":"3~4문단","strengths":["",""],"cautions":["",""],"tip":"한두 문장"}\nA:${JSON.stringify(chartJSON(A))}\nB:${JSON.stringify(chartJSON(B))}`,box2);
+  if(!v)return; await setCache(k,v); outAi(v);
+  };
 };
 
 // ===== 화면: 리포트 =====
 async function renderReport(){
   const pr=cur(),box=$('reportBody');
   if(!pr){box.innerHTML='<p>먼저 프로필을 추가해 주세요.</p>';return}
-  const A=compute(pr), r=await getCache(keyOf('read',pr.id,hashP(pr,state.settings)));
+  const A=compute(pr), r=(await getCache(keyOf('read',pr.id,hashP(pr,state.settings))))||interpret(A), yr=yearReading(A,new Date().getFullYear());
   box.innerHTML=`<div id="rep" style="background:var(--bg);padding:8px 4px">
 <h2 style="margin-top:8px">${esc(pr.name)}님의 사주 리포트</h2>${whoLine(pr,A)}${pillarsHTML(A)}
 <h2>오행 분포</h2>${elBars(A)}
@@ -638,7 +852,8 @@ async function renderReport(){
 <p>신살: ${A.sal.map(s=>T(s)).join(', ')||'없음'}</p>
 <p>관계: ${A.rel.map(x=>esc(x.s)).join(', ')||'없음'}</p>
 <h2>대운</h2><p>${A.dayun.map(d=>`${d.age}세 ${GAN[d.g]}${ZHI[d.z]}`).join(' → ')}</p>
-${r?`<h2>한 줄 총평</h2><p class="big">${esc(r.summary)}</p>${(r.topics||[]).map(t=>`<h3>${esc(t.title)}</h3><p><b>${esc(t.oneLine)}</b></p>${para(t.detail)}`).join('')}<h3>용신</h3><p><b>${esc(r.yongsin?.oneLine)}</b></p>${para(r.yongsin?.detail)}<h3>격국</h3><p><b>${esc(r.gyeokguk?.oneLine)}</b></p>${para(r.gyeokguk?.detail)}`:'<p class="muted">주제별 풀이는 ‘풀이’ 탭에서 만들면 이 리포트에 함께 들어가요.</p>'}
+<h2>한 줄 총평</h2><p class="big">${esc(r.summary)}</p>${(r.topics||[]).map(t=>`<h3>${esc(t.title)}</h3><p><b>${esc(t.oneLine)}</b></p>${para(t.detail)}`).join('')}<h3>용신</h3><p><b>${esc(r.yongsin?.oneLine)}</b></p>${para(r.yongsin?.detail)}<h3>격국</h3><p><b>${esc(r.gyeokguk?.oneLine)}</b></p>${para(r.gyeokguk?.detail)}
+<h2>올해 운세</h2><p><b>${esc(yr.oneLine)}</b></p>${para(yr.detail)}
 <p class="muted">재미·참고용 풀이예요. 의료·법률·투자 판단을 대신하지 않아요.</p></div>`;
 }
 $('pdfBtn').onclick=async()=>{
