@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>우리끼리 사주</title>
+<title>SJSJ</title>
 <meta name="claude:search" content="지인끼리 쓰는 사주풀이 웹앱. 생년월일시를 넣으면 만세력으로 사주팔자 표, 오행 분포, 십신, 신살, 대운·세운·월운과 오늘·이번 주 운세를 보여 주고, 주제별 풀이와 관계별 궁합을 쉬운 말로 풀어 준다. 오방색 오행 칸을 쓴 모바일 우선 화면이며, 만세력 앱이나 운세 앱과 비슷하다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;900&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@ nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent
 #banner{display:none;background:var(--earthbg);padding:10px 16px;font-size:14px;text-align:center}
 </style>
 <header><div class="wrap">
-<h1>우리끼리 사주</h1>
+<h1>SJSJ</h1>
 <select id="pick" aria-label="프로필 선택"></select>
 <button id="addBtn" type="button">＋ 프로필</button>
 <button id="setBtn" type="button">설정</button>
@@ -646,7 +646,7 @@ $('pdfBtn').onclick=async()=>{
       if(pg)pdf.addPage();
       pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,c.height*iw/cv.width);
     }
-    await downloads.save({filename:`사주리포트_${cur().name}.pdf`,data:pdf.output('blob')});
+    await downloads.save({filename:`SJSJ_사주리포트_${cur().name}.pdf`,data:pdf.output('blob')});
     msg.textContent='저장했어요.';
   }catch(e){msg.textContent='저장하지 못했어요. 다시 시도해 주세요.'}
 };
